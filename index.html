@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Book Library — Пошук книг</title>
+  <link rel="icon" href="./logo.webp" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <a href="./index.html" class="brand">
+        <img src="./logo.webp" alt="Book Library" class="logo" />
+        <span>Book Library</span>
+      </a>
+      <nav class="nav">
+        <a href="./index.html" class="active">Пошук</a>
+        <a href="./my-list.html">Мій список (<span id="listCount">0</span>)</a>
+        <a href="./profile.html" id="profileNavLink">Кабінет</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="filters-bar">
+      <div class="search-box">
+        <input id="searchInput" type="search" placeholder="Назва, автор або тема..." autocomplete="off" />
+        <ul id="searchSuggestions" class="suggestions-list" hidden></ul>
+      </div>
+
+      <select id="genreSelect">
+        <option value="">Усі жанри</option>
+      </select>
+
+      <select id="langSelect">
+        <option value="">Усі (UK + EN)</option>
+        <option value="uk">Українська</option>
+        <option value="en">Англійська</option>
+      </select>
+
+      <button id="searchBtn" type="button">Знайти</button>
+    </section>
+
+    <div id="statusMessage" class="status-message"></div>
+    <section id="booksGrid" class="books-grid"></section>
+  </main>
+
+  <script type="module" src="./src/app.js"></script>
+  <script type="module" src="./src/search.js"></script>
+</body>
+</html>

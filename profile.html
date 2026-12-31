@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Book Library — Кабінет</title>
+  <link rel="icon" href="./logo.webp" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <a href="./index.html" class="brand">
+        <img src="./logo.webp" alt="Book Library" class="logo" />
+        <span>Book Library</span>
+      </a>
+      <nav class="nav">
+        <a href="./index.html">Пошук</a>
+        <a href="./my-list.html">Мій список (<span id="listCount">0</span>)</a>
+        <a href="./profile.html" id="profileNavLink" class="active">Кабінет</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container auth-layout">
+    <section class="info-card">
+      <h1>Профіль читача</h1>
+      <p><strong>Ім’я:</strong> <span id="profileName">Гість</span></p>
+      <p><strong>Email:</strong> <span id="profileEmail">Не авторизовано</span></p>
+      <button type="button" id="logoutBtn" hidden>Вийти</button>
+    </section>
+
+    <div id="authMessage" class="auth-message"></div>
+
+    <div id="authFormsSection">
+      <section class="auth-card">
+        <h2>Вхід</h2>
+        <form id="loginForm" class="auth-form">
+          <input id="loginEmail" type="email" placeholder="Email" required />
+          <input id="loginPassword" type="password" placeholder="Пароль" required />
+          <button type="submit">Увійти</button>
+        </form>
+      </section>
+
+      <section class="auth-card">
+        <h2>Реєстрація</h2>
+        <form id="registerForm" class="auth-form">
+          <input id="regName" type="text" placeholder="Ім’я" required />
+          <input id="regEmail" type="email" placeholder="Email" required />
+          <input id="regPassword" type="password" placeholder="Пароль (від 6 символів)" required />
+          <button type="submit">Зареєструватися</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="./src/app.js"></script>
+  <script type="module" src="./src/profile.js"></script>
+</body>
+</html>
