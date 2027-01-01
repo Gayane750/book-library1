@@ -1,5 +1,6 @@
 import { supabase } from "./supabaseClient.js";
 const STORAGE_LIST_KEY = "book_library_my_list_v2";
+const STORAGE_LISTS_BY_USER_KEY = "book_library_my_lists_by_user_v1";
 const STORAGE_CACHE_KEY = "book_library_books_cache_v1";
 const STORAGE_GENRES_KEY = "book_library_genres_cache_v1";
 export const READING_STATUSES = [
@@ -7,6 +8,32 @@ export const READING_STATUSES = [
   { value: "reading", label: "Читаю" },
   { value: "completed", label: "Прочитано" }
 ];
+let cachedUserId = null;
+let authListenerAttached = false;
+function getUserKey(user) {
+  if (!user) return "";
+  return String(user.id || user.uid || user.email || "").trim().toLowerCase();
+}
+function readListsByUser() {
+  try {
+    const raw = localStorage.getItem(STORAGE_LISTS_BY_USER_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function writeListsByUser(map) {
+  try {
+    localStorage.setItem(STORAGE_LISTS_BY_USER_KEY, JSON.stringify(map));
+  } catch {}
+}
+function persistCurrentUserList(items, userKey = cachedUserId) {
+  if (!userKey) return;
+  const map = readListsByUser();
+  map[userKey] = Array.isArray(items) ? items : [];
+  writeListsByUser(map);
+}
 export function computeCatalogCompletenessScore(book) {
   let points = 0;
   if (book?.title && String(book.title).trim()) points += 1;
@@ -40,6 +67,7 @@ export async function getCurrentUser() {
     const {
       data: { user }
     } = await supabase.auth.getUser();
+    cachedUserId = getUserKey(user);
     return user || null;
   } catch {
     return null;
@@ -62,8 +90,52 @@ export function getMyList() {
   }
 }
 export function saveMyList(items) {
-  localStorage.setItem(STORAGE_LIST_KEY, JSON.stringify(items));
+  const normalized = Array.isArray(items) ? items : [];
+  localStorage.setItem(STORAGE_LIST_KEY, JSON.stringify(normalized));
+  persistCurrentUserList(normalized);
   updateListCounter();
+}
+export function clearActiveList() {
+  try {
+    localStorage.removeItem(STORAGE_LIST_KEY);
+  } catch {}
+  updateListCounter();
+}
+export function restoreUserList(user) {
+  const userKey = getUserKey(user);
+  cachedUserId = userKey || null;
+  if (!userKey) {
+    clearActiveList();
+    return [];
+  }
+  const map = readListsByUser();
+  const existing = Array.isArray(map[userKey]) ? map[userKey] : [];
+  localStorage.setItem(STORAGE_LIST_KEY, JSON.stringify(existing));
+  updateListCounter();
+  return existing;
+}
+export async function syncListWithAuth(user = null) {
+  const currentUser = user ?? (await getCurrentUser());
+  if (!currentUser) {
+    cachedUserId = null;
+    clearActiveList();
+    return [];
+  }
+  return restoreUserList(currentUser);
+}
+export async function logoutUser() {
+  const currentUser = await getCurrentUser();
+  const userKey = getUserKey(currentUser) || cachedUserId;
+  if (userKey) {
+    persistCurrentUserList(getMyList(), userKey);
+  }
+  try {
+    await supabase.auth.signOut();
+  } finally {
+    cachedUserId = null;
+    clearActiveList();
+    await syncHeaderUser();
+  }
 }
 export function getListItemById(id) {
   return getMyList().find((item) => item.id === id) || null;
@@ -149,9 +221,12 @@ export async function syncHeaderUser() {
   try {
     const user = await getCurrentUser();
     if (!user) {
+      cachedUserId = null;
+      clearActiveList();
       profileNavLink.textContent = "Кабінет";
       return;
     }
+    restoreUserList(user);
     const { data: profile } = await supabase
       .from("profiles")
       .select("name")
@@ -163,7 +238,25 @@ export async function syncHeaderUser() {
     profileNavLink.textContent = "Кабінет";
   }
 }
-document.addEventListener("DOMContentLoaded", () => {
-  updateListCounter();
-  syncHeaderUser();
+function attachAuthListener() {
+  if (authListenerAttached) return;
+  authListenerAttached = true;
+  supabase.auth.onAuthStateChange((event, session) => {
+    const user = session?.user || null;
+    if (event === "SIGNED_OUT" || !user) {
+      cachedUserId = null;
+      clearActiveList();
+      syncHeaderUser();
+      return;
+    }
+    if (event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "USER_UPDATED") {
+      restoreUserList(user);
+      syncHeaderUser();
+    }
+  });
+}
+document.addEventListener("DOMContentLoaded", async () => {
+  attachAuthListener();
+  await syncListWithAuth();
+  await syncHeaderUser();
 });
