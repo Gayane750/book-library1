@@ -13,6 +13,10 @@ const GOOGLE_BOOKS_API_KEY = String(import.meta.env.VITE_GOOGLE_BOOKS_API_KEY ||
   .replace(/^["']|["';]+$/g, "");
 export const SELECTED_BOOK_KEY = "book_library_selected_book_v1";
 const ALLOWED_LANGS = new Set(["uk", "en"]);
+const DEFAULT_QUERY_BY_LANG = {
+  uk: "українська література",
+  en: "classic literature"
+};
 export const FALLBACK_BOOKS = [
   {
     id: "fallback-uk-1",
@@ -77,17 +81,31 @@ function showAuthError(message = "Помилка: увійдіть у кабін
     statusEl.innerHTML = `${escapeHtml(message)} <a href="./profile.html" class="inline-auth-link">Увійти</a>`;
   }
 }
-function buildQuery(query, genre) {
+function buildQuery(query, genre, lang = "") {
   const parts = [];
-  if (query.trim()) parts.push(query.trim());
+  const trimmed = String(query || "").trim();
+  if (trimmed) parts.push(trimmed);
   if (genre) parts.push(`subject:"${genre}"`);
-  return parts.join(" ") || "українська література";
+  if (parts.length) return parts.join(" ");
+  return DEFAULT_QUERY_BY_LANG[lang] || "українська література";
+}
+function matchesLanguage(itemLang, safeLang) {
+  const normalized = String(itemLang || "").trim().toLowerCase();
+  if (safeLang) {
+    if (!normalized) return true;
+    return normalized === safeLang || normalized.startsWith(`${safeLang}-`);
+  }
+  if (!normalized) return true;
+  return Array.from(ALLOWED_LANGS).some(
+    (code) => normalized === code || normalized.startsWith(`${code}-`)
+  );
 }
 export async function queryGoogleBooks(query, lang = "", genre = "", maxResults = 20) {
   const safeLang = ALLOWED_LANGS.has(lang) ? lang : "";
+  const safeMax = Math.min(Math.max(Number(maxResults) || 20, 1), 40);
   const params = new URLSearchParams({
-    q: buildQuery(query, genre),
-    maxResults: String(maxResults),
+    q: buildQuery(query, genre, safeLang),
+    maxResults: String(safeMax),
     printType: "books"
   });
   if (safeLang) params.set("langRestrict", safeLang);
@@ -103,11 +121,7 @@ export async function queryGoogleBooks(query, lang = "", genre = "", maxResults 
   }
   const data = await res.json();
   const items = Array.isArray(data.items) ? data.items : [];
-  return items.filter((item) => {
-    const itemLang = (item.volumeInfo?.language || "").toLowerCase();
-    if (safeLang) return itemLang === safeLang;
-    return ALLOWED_LANGS.has(itemLang);
-  });
+  return items.filter((item) => matchesLanguage(item.volumeInfo?.language, safeLang));
 }
 export async function fetchGoogleBookById(volumeId) {
   const params = new URLSearchParams();
@@ -120,7 +134,7 @@ export async function fetchGoogleBookById(volumeId) {
   const item = await res.json();
   return normalizeGoogleItem(item, 0);
 }
-export function normalizeGoogleItem(item, index = 0) {
+export function normalizeGoogleItem(item, index = 0, fallbackLang = "") {
   const info = item.volumeInfo || {};
   const links = info.imageLinks || {};
   const rawCover =
@@ -130,8 +144,9 @@ export function normalizeGoogleItem(item, index = 0) {
     links.thumbnail ||
     links.smallThumbnail ||
     "./logo.webp";
-  const rawLang = (info.language || "").toLowerCase();
-  const language = ALLOWED_LANGS.has(rawLang) ? rawLang : "en";
+  const rawLang = (info.language || fallbackLang || "").toLowerCase();
+  const baseLang = rawLang.split("-")[0];
+  const language = ALLOWED_LANGS.has(baseLang) ? baseLang : "en";
   const categories = Array.isArray(info.categories)
     ? info.categories.map((c) => String(c).trim()).filter(Boolean)
     : [];
@@ -311,16 +326,17 @@ async function performSearch() {
       items = await queryGoogleBooks(query, lang, "", 20);
     } else {
       const [ukItems, enItems] = await Promise.all([
-        queryGoogleBooks(query || "українська література", "uk", "", 12).catch(() => []),
-        queryGoogleBooks(query || "classic literature", "en", "", 12).catch(() => [])
+        queryGoogleBooks(query || DEFAULT_QUERY_BY_LANG.uk, "uk", "", 12).catch(() => []),
+        queryGoogleBooks(query || DEFAULT_QUERY_BY_LANG.en, "en", "", 12).catch(() => [])
       ]);
       const map = new Map();
       for (const it of [...ukItems, ...enItems]) {
-        if (it?.id) map.set(it.id, it);
+        const key = it?.id || `${it?.volumeInfo?.title || ""}-${it?.volumeInfo?.authors?.[0] || ""}`;
+        if (key && !map.has(key)) map.set(key, it);
       }
       items = Array.from(map.values());
     }
-    const allBooks = items.map(normalizeGoogleItem);
+    const allBooks = items.map((item, idx) => normalizeGoogleItem(item, idx, lang));
     syncGenreSelect(allBooks);
     const activeGenre = genreSelect?.value || selectedGenre;
     const books = activeGenre
@@ -367,7 +383,7 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         const lang = ALLOWED_LANGS.has(langSelect?.value || "") ? langSelect.value : "";
         const items = await queryGoogleBooks(val, lang, "", 8);
-        const books = items.map(normalizeGoogleItem);
+        const books = items.map((item, idx) => normalizeGoogleItem(item, idx, lang));
         cacheBooks(books);
         renderSuggestions(books);
       } catch {
